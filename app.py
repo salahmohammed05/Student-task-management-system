@@ -1,74 +1,101 @@
+
 from flask import Flask, request, redirect, url_for, render_template
 import os
-import  mysql.connector
+import mysql.connector
 from dotenv import load_dotenv
-
 
 load_dotenv()
 
-db=mysql.connector.connect(
-    host= os.getenv("host"),
-    user= os.getenv("user"),
-    password= os.getenv("password"),
-    database= os.getenv("database")
-)
-print("database connected successfully")
-
-if db.is_connected():
-    print("Mysql is connected")
-
 app = Flask(__name__)
 
+
+# Database connection function
+def get_db_connection():
+    return mysql.connector.connect(
+        host=os.getenv("host"),
+        user=os.getenv("user"),
+        password=os.getenv("password"),
+        database=os.getenv("database")
+    )
+
+
+# Home page - Display tasks
 @app.route("/")
 def home():
-    cursor=db.cursor(dictionary=True)
-    cursor.execute("select * from task")
-    tasks = cursor.fetchall()
-    cursor.close()
+    db = get_db_connection()
+    cursor = db.cursor(dictionary=True)
 
-    return render_template ("index.html", tasks=tasks)
+    try:
+        cursor.execute("SELECT * FROM task")
+        tasks = cursor.fetchall()
+    finally:
+        cursor.close()
+        db.close()
 
-#add-task
+    return render_template("index.html", tasks=tasks)
+
+
+# Add task
 @app.route("/add-task", methods=["POST"])
 def add_task():
-    task_name = request.form.get("task","").strip()
+    task_name = request.form.get("task", "").strip()
 
     if not task_name:
         return redirect(url_for("home"))
 
-    if task_name:
-        cursor = db.cursor()
-        cursor.execute("insert into task (name, completed) values(%s, %s)", (task_name, False))
+    db = get_db_connection()
+    cursor = db.cursor()
+
+    try:
+        cursor.execute(
+            "INSERT INTO task (name, completed) VALUES (%s, %s)",
+            (task_name, False)
+        )
         db.commit()
+    finally:
         cursor.close()
+        db.close()
 
- 
+    return redirect(url_for("home"))
 
-    return redirect(url_for("home"))  
 
-#modify-task
+# Complete task
 @app.route("/complete-task/<int:task_id>")
 def complete_task(task_id):
-    
-       cursor = db.cursor()
-       cursor.execute("Update task set completed=%s where id=%s",(True, task_id))
-       db.commit()
-       cursor.close()
+    db = get_db_connection()
+    cursor = db.cursor()
+
+    try:
+        cursor.execute(
+            "UPDATE task SET completed=%s WHERE id=%s",
+            (True, task_id)
+        )
+        db.commit()
+    finally:
+        cursor.close()
+        db.close()
+
+    return redirect(url_for("home"))
 
 
-       return redirect(url_for("home"))  
-
-#delete-task
+# Delete task
 @app.route("/delete-task/<int:task_id>")
 def delete_task(task_id):
-    
-   cursor = db.cursor()
-   cursor.execute("delete from task where id =%s",(task_id,))
-   db.commit()
-   cursor.close()
+    db = get_db_connection()
+    cursor = db.cursor()
 
-   return redirect(url_for("home"))  
+    try:
+        cursor.execute(
+            "DELETE FROM task WHERE id=%s",
+            (task_id,)
+        )
+        db.commit()
+    finally:
+        cursor.close()
+        db.close()
+
+    return redirect(url_for("home"))
 
 
 if __name__ == "__main__":
-    app.run(debug=True) 
+    app.run(host="0.0.0.0", port=5000, debug=True)
